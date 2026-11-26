@@ -95,6 +95,46 @@
     play: '<svg viewBox="0 0 24 24"><path d="M7 5l12 7-12 7z" fill="currentColor"/></svg>',
     edit: '<svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>'
   };
+  // Own lines (no attributions), short enough to read in one breath at the end of the celebration.
+  var QUOTES = {
+    base: [
+      'Disziplin ist, das zu tun, was du dir vorgenommen hast, auch wenn die Lust schon gegangen ist.',
+      'Niemand sieht die frühen Morgen. Alle sehen irgendwann das Ergebnis.',
+      'Du musst nicht motiviert sein. Du musst nur auftauchen. Heute bist du aufgetaucht.',
+      'Jeder Satz ist eine Stimme für die Person, die du werden willst.',
+      'Stärke wird nicht geschenkt. Sie wird Wiederholung für Wiederholung abgeholt.',
+      'Der schwerste Satz war der Weg ins Gym. Den hast du schon geschafft.',
+      'Kleine Fortschritte sind auch Fortschritte. Sie addieren sich leise.',
+      'Du hast heute etwas getan, für das dein Ich in einem Jahr dankbar ist.',
+      'Konstanz schlägt Intensität. Immer.',
+      'Ein gutes Training ist ein Versprechen an dich selbst, das du gehalten hast.',
+      'Die Hantel lügt nicht. Sie zeigt dir genau, wer du heute warst.',
+      'Müde rausgehen, stärker wiederkommen. So funktioniert das.',
+      'Was heute schwer war, ist in ein paar Wochen dein Aufwärmen.',
+      'Du baust gerade mehr als Muskeln. Du baust Vertrauen in dich selbst.',
+      'Ausreden waren da. Du warst trotzdem da.',
+      'Nicht perfekt, aber erledigt. Genau so entstehen Ergebnisse.',
+      'Der Körper folgt dem, was du regelmäßig tust, nicht dem, was du dir wünschst.',
+      'Jede Einheit ist ein Ziegelstein. Du baust gerade ein Haus.',
+      'Heute hast du gewonnen, bevor der Tag richtig angefangen hat.',
+      'Gewohnheiten sind langweilig. Ihre Ergebnisse nicht.',
+      'Du warst stärker als die Stimme, die liegen bleiben wollte.',
+      'Fortschritt ist leise. Bleib dran, irgendwann wird er laut.'
+    ],
+    pr: [
+      'Neuer Rekord. Dein altes Limit ist ab heute nur noch eine Zahl im Verlauf.',
+      'Das war mehr als je zuvor. Merk dir das Gefühl.',
+      'Grenzen verschieben sich nicht von allein. Du hast gerade nachgeholfen.',
+      'Rekord. Die Arbeit der letzten Wochen hat sich heute gezeigt.',
+      'Gestern wäre das zu schwer gewesen. Heute nicht mehr.'
+    ],
+    backfill: [
+      'Auch nachgetragen zählt. Die Arbeit war echt.',
+      'Sauber dokumentiert ist halb gewonnen. Jetzt siehst du deinen Weg.',
+      'Jede eingetragene Einheit macht deinen Fortschritt sichtbar.',
+      'Du hast es gemacht. Jetzt steht es auch da.'
+    ]
+  };
   var PLATES = [25, 20, 15, 10, 5, 2.5, 1.25];
   var DAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
 
@@ -306,7 +346,11 @@
         session: a, name: a.name, durationMin: Math.max(1, Math.round((a.end - a.start) / 60000)),
         volume: volume(a), sets: doneSets(a), prs: prs, stats: getStats(), backfilled: !!a.backfill
       };
+      var pool = a.backfill ? QUOTES.backfill : prs.length ? QUOTES.pr : QUOTES.base, qi = Math.floor(Math.random() * pool.length);
+      if (pool.length > 1 && pool[qi] === state.lastQuote) qi = (qi + 1) % pool.length;
+      payload.quote = pool[qi]; state.lastQuote = payload.quote; save();
       ui.workoutOpen = false; ui.summary = payload; releaseAwake(); render();
+      try { if (navigator.vibrate) navigator.vibrate([30, 60, 30, 60, 90]); } catch (e) { /* optional */ }
       emit('workout:finish', payload);
     }
     // Short double beep when the rest is over. The audio context is unlocked on the first tick of a set.
@@ -416,6 +460,8 @@
 
     function onClick(e) {
       var t = e.target.closest('[data-act]');
+      var win = e.target.closest('.gt-win');
+      if (win && !t && !win.classList.contains('is-skip')) { win.classList.add('is-skip'); return; }
       if (!t || !el.contains(t)) {
         if (e.target.classList && e.target.classList.contains('gt-scrim')) actions['close-sheet']();
         return;
@@ -691,15 +737,24 @@
     function viewSheet() {
       var h = '';
       if (ui.summary) {
-        var s = ui.summary;
-        h = '<div><p class="gt-eyebrow">' + esc(s.name) + (s.backfilled ? ' für ' + esc(dateLabel(s.session.start)) + ' nachgetragen' : ' abgeschlossen') +
-          '</p><h2 class="gt-h1">' + (s.backfilled ? 'Eingetragen.' : 'Stark.') + '</h2></div>' +
-          '<div class="gt-sum"><div><b>' + s.durationMin + '</b><span>Min</span></div><div><b>' + s.sets + '</b><span>Sätze</span></div><div><b>' +
-          fmtVol(s.volume) + '</b><span>bewegt</span></div></div>' +
-          (s.prs.length ? '<div class="gt-section"><h3 class="gt-h2">Neue Rekorde</h3><div class="gt-prlist">' + s.prs.map(function (n) {
-            return '<span class="gt-badge">' + esc(n) + '</span>';
-          }).join('') + '</div></div>' : '') +
-          '<button class="gt-btn gt-btn-accent gt-btn-big" data-act="close-sheet">Fertig</button>';
+        var s = ui.summary, burst = '', words = String(s.quote || '').split(' ');
+        for (var i = 0; i < 14; i++) burst += '<i style="--a:' + (i * 360 / 14) + 'deg;--d:' + (70 + (i % 3) * 22) + 'px;--c:var(--gt-' + ['p25', 'p20', 'p15', 'p10', 'good', 'accent', 'pr'][i % 7] + ')"></i>';
+        return '<div class="gt-win' + (s.played ? ' is-skip' : '') + '" role="dialog" aria-modal="true" aria-label="Training gespeichert">' +
+          '<div class="gt-win-in">' +
+          '<div class="gt-win-mark"><div class="gt-win-burst" aria-hidden="true">' + burst + '</div>' +
+          '<svg viewBox="0 0 120 120" aria-hidden="true"><circle class="gt-win-ring" cx="60" cy="60" r="52"/><path class="gt-win-tick" d="M38 62l15 15 30-32"/></svg></div>' +
+          '<p class="gt-eyebrow gt-win-a1">' + esc(s.name) + (s.backfilled ? ' für ' + esc(dateLabel(s.session.start)) + ' nachgetragen' : ' abgeschlossen') + '</p>' +
+          '<h2 class="gt-win-title gt-win-a1">' + (s.backfilled ? 'Eingetragen.' : s.prs.length ? 'Rekord!' : 'Stark.') + '</h2>' +
+          '<div class="gt-sum gt-win-a2"><div><b data-to="' + s.durationMin + '">' + s.durationMin + '</b><span>Min</span></div><div><b data-to="' + s.sets + '">' + s.sets +
+          '</b><span>Sätze</span></div><div><b data-to="' + Math.round(s.volume) + '" data-vol>' + fmtVol(s.volume) + '</b><span>bewegt</span></div></div>' +
+          (s.prs.length ? '<div class="gt-prlist gt-win-a3">' + s.prs.map(function (n, k) {
+            return '<span class="gt-badge" style="animation-delay:' + (1.6 + k * 0.12).toFixed(2) + 's">' + esc(n) + '</span>';
+          }).join('') + '</div>' : '') +
+          '<blockquote class="gt-win-quote">' + words.map(function (w, k) {
+            return '<span style="animation-delay:' + (2.1 + k * 0.07).toFixed(2) + 's">' + esc(w) + '</span>';
+          }).join(' ') + '</blockquote>' +
+          '<button class="gt-btn gt-btn-accent gt-btn-big gt-win-btn" data-act="close-sheet" style="animation-delay:' + (2.4 + words.length * 0.07).toFixed(2) + 's">Weiter</button>' +
+          '</div></div>';
       } else if (ui.sheet === 'day' && ui.day != null) {
         var dayEnd = ui.day + 864e5, isToday = ui.day === dayStart(Date.now());
         var onDay = state.sessions.filter(function (x) { return x.start >= ui.day && x.start < dayEnd; });
@@ -760,7 +815,30 @@
         if (had) { $wo.firstChild.style.animation = 'none'; $wo.querySelector('.gt-wo-body').scrollTop = wtop; }
       } else $wo.innerHTML = '';
       $sheet.innerHTML = viewSheet();
+      if (ui.summary && !ui.summary.played) { ui.summary.played = true; countUp(); }
       tick();
+    }
+    function countUp() {
+      var win = el.querySelector('.gt-win'); if (!win) return;
+      var reduce = root.matchMedia && root.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      var nums = win.querySelectorAll('[data-to]'), t0 = 0, delay = 900, dur = 900;
+      var show = function (k) {
+        for (var i = 0; i < nums.length; i++) {
+          var n = nums[i], v = +n.getAttribute('data-to') * k;
+          n.textContent = n.hasAttribute('data-vol') ? fmtVol(v) : String(Math.round(v));
+        }
+      };
+      if (reduce) return show(1);
+      show(0);
+      var step = function (now) {
+        if (!win.isConnected) return;
+        if (win.classList.contains('is-skip')) return show(1);
+        if (!t0) t0 = now;
+        var k = Math.min(1, Math.max(0, (now - t0 - delay) / dur));
+        show(1 - Math.pow(1 - k, 3));
+        if (k < 1) root.requestAnimationFrame(step);
+      };
+      root.requestAnimationFrame(step);
     }
     function renderToast() { $toast.innerHTML = ui.toast ? '<div class="gt-toast">' + esc(ui.toast) + '</div>' : ''; }
     function tick() {
