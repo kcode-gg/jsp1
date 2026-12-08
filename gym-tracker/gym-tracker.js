@@ -402,6 +402,11 @@
         var sets = state.active.entries[+d.ei].sets, l = sets[sets.length - 1];
         sets.push({ w: l ? l.w : '', r: l ? l.r : '', done: false }); save(); render();
       },
+      'ex-remove': function (d) {
+        var name = state.active.entries[+d.ei].name;
+        state.active.entries.splice(+d.ei, 1); ui.exOpen = {}; save(); render();
+        toast(name + ' für heute entfernt');
+      },
       'del-set': function (d) {
         var e = state.active.entries[+d.ei];
         if (e.sets.length > 1) e.sets.pop(); else { state.active.entries.splice(+d.ei, 1); ui.exOpen = {}; }
@@ -586,8 +591,9 @@
             prev.sets.every(function (x) { return num(x.r) >= top && num(x.w) > 0; })) {
           hint = '<div class="gt-hint">' + ICON.up + 'Letztes Mal alle Sätze mit ' + top + ' Wdh. geschafft. Heute mehr Gewicht.</div>';
         }
-        h += '<section class="gt-ex' + (e.noLoad ? ' is-noload' : '') + '"><div><h3 class="gt-ex-name">' + esc(e.name) + '</h3><div class="gt-ex-meta">' +
-          (e.reps ? 'Ziel ' + esc(target(e.sets.length, e.reps)) + ' · ' : '') + 'Pause ' + clock(e.rest || 120) + (e.note ? '<br>' + esc(e.note) : '') + '</div></div>' + hint +
+        h += '<section class="gt-ex' + (e.noLoad ? ' is-noload' : '') + '"><div class="gt-ex-head"><div class="gt-grow"><h3 class="gt-ex-name">' + esc(e.name) + '</h3><div class="gt-ex-meta">' +
+          (e.reps ? 'Ziel ' + esc(target(e.sets.length, e.reps)) + ' · ' : '') + 'Pause ' + clock(e.rest || 120) + (e.note ? '<br>' + esc(e.note) : '') + '</div></div>' +
+          '<button class="gt-icon-btn gt-ex-del" data-act="ex-remove" data-ei="' + ei + '" data-confirm aria-label="' + esc(e.name) + ' heute weglassen">' + ICON.trash + '</button></div>' + hint +
           (e.bar ? '<div class="gt-plates js-plates" data-ei="' + ei + '">' + platesHtml(e) + '</div>' : '') +
           '<div class="gt-sets"><div class="gt-set-head"><span>#</span><span>Letztes Mal</span><span>' + (e.noLoad ? '' : 'kg') + '</span><span>Wdh</span><span></span></div>';
         e.sets.forEach(function (s, si) {

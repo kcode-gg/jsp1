@@ -369,3 +369,8 @@
   .gt-win-burst { display: none; }
   .gt-win-mark::before { opacity: 1; }
 }
+
+/* ---------- remove an exercise from today's workout ---------- */
+.gt-ex-head { display: flex; align-items: flex-start; gap: 4px; }
+.gt .gt-ex-del { margin: -8px -4px 0 0; color: var(--gt-muted); }
+.gt .gt-ex-del.is-armed { color: #fff; }
