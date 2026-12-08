@@ -76,6 +76,7 @@
     s.plan.forEach(function (w) { w.exercises.forEach(function (x) { if (x.note === OLD_LATER) x.note = LATER; }); });
     s.sessions = s.sessions || [];
     if (s.ramp === undefined) s.ramp = true;
+    if (s.setModal === undefined) s.setModal = true;
     if (!s.planStart && s.sessions.length) s.planStart = weekStart(s.sessions[0].start);
     return s;
   }
@@ -133,6 +134,43 @@
       'Sauber dokumentiert ist halb gewonnen. Jetzt siehst du deinen Weg.',
       'Jede eingetragene Einheit macht deinen Fortschritt sichtbar.',
       'Du hast es gemacht. Jetzt steht es auch da.'
+    ]
+  };
+  // Short lines for the moment right after a set.
+  var SET_QUOTES = {
+    base: [
+      'Ein Satz mehr, als die meisten heute machen.',
+      'Sauber. Genau so.',
+      'Wiederholung für Wiederholung wirst du der, der du sein willst.',
+      'Das Gewicht wird nicht leichter. Du wirst stärker.',
+      'Atmen, trinken, nächster Satz.',
+      'Jeder Satz zahlt auf dein Konto ein.',
+      'Du bist hier. Das ist schon der halbe Sieg.',
+      'Kurz durchschnaufen. Dann wieder voll da.',
+      'Disziplin sieht genau so aus.',
+      'Dein Körper merkt sich jeden dieser Sätze.',
+      'Nicht nachlassen. Du bist mitten drin.',
+      'Stark gemacht. Der nächste wird auch gut.',
+      'Fokus halten. Du hast das im Griff.',
+      'Kleine Schritte, großer Unterschied.',
+      'Das war Arbeit. Gute Arbeit.',
+      'Die Ausrede hat verloren. Du hast gewonnen.',
+      'Konstanz baut den Körper, nicht der eine perfekte Tag.',
+      'Heute investiert, in ein paar Wochen sichtbar.',
+      'Saubere Technik ist die halbe Kraft.',
+      'Weitermachen ist die ganze Kunst.'
+    ],
+    last: [
+      'Übung erledigt. Abhaken und weiter.',
+      'Die ist durch. Auf zur nächsten.',
+      'Komplett. Genau so sieht ein guter Tag aus.',
+      'Fertig mit der Übung. Du bist auf Kurs.'
+    ],
+    pr: [
+      'Neuer Bestwert. So fühlt sich Fortschritt an.',
+      'Das war mehr als je zuvor. Stark.',
+      'Rekord! Die Arbeit zahlt sich aus.',
+      'Grenze verschoben. Merk dir dieses Gefühl.'
     ]
   };
   var PLATES = [25, 20, 15, 10, 5, 2.5, 1.25];
@@ -325,6 +363,14 @@
         s.pr = before > 0 && sc > before && !e.sets.some(function (o, i) { return i !== si && o.done && score(o) >= sc; });
         emit('set:done', { exercise: e.name, weight: num(s.w), reps: num(s.r), pr: !!s.pr });
         if (s.pr) emit('pr', { exercise: e.name, weight: num(s.w), reps: num(s.r) });
+        if (!a.backfill && state.setModal) {
+          var exDone = e.sets.every(function (o) { return o.done; });
+          var pool = s.pr ? SET_QUOTES.pr : exDone ? SET_QUOTES.last : SET_QUOTES.base, qi = Math.floor(Math.random() * pool.length);
+          if (pool.length > 1 && pool[qi] === ui.lastSetQuote) qi = (qi + 1) % pool.length;
+          ui.lastSetQuote = pool[qi];
+          ui.setWin = { name: e.name, n: si + 1, of: e.sets.length, w: num(s.w), r: num(s.r), pr: !!s.pr, exDone: exDone, quote: pool[qi], played: false };
+          try { if (navigator.vibrate) navigator.vibrate(s.pr ? [30, 50, 30, 50, 60] : 30); } catch (err) { /* optional */ }
+        }
       } else { s.pr = false; a.restEnd = 0; }
       save(); render();
     }
@@ -349,7 +395,7 @@
       var pool = a.backfill ? QUOTES.backfill : prs.length ? QUOTES.pr : QUOTES.base, qi = Math.floor(Math.random() * pool.length);
       if (pool.length > 1 && pool[qi] === state.lastQuote) qi = (qi + 1) % pool.length;
       payload.quote = pool[qi]; state.lastQuote = payload.quote; save();
-      ui.workoutOpen = false; ui.summary = payload; releaseAwake(); render();
+      ui.workoutOpen = false; ui.summary = payload; ui.setWin = null; releaseAwake(); render();
       try { if (navigator.vibrate) navigator.vibrate([30, 60, 30, 60, 90]); } catch (e) { /* optional */ }
       emit('workout:finish', payload);
     }
@@ -389,6 +435,12 @@
       resume: function () { ui.workoutOpen = true; ui.sheet = null; render(); if (!state.active.backfill) keepAwake(); },
       minimize: function () { ui.workoutOpen = false; render(); },
       'toggle-set': function (d) { toggleSet(+d.ei, +d.si); },
+      'setwin-close': function () { ui.setWin = null; render(); },
+      'setmodal-toggle': function () {
+        state.setModal = !state.setModal; save();
+        if (ui.setWin && !state.setModal) { ui.setWin = null; render(); toast('Ausgeschaltet. Wieder einschalten im Tab „Plan“.'); }
+        else render();
+      },
       'week-shift': function (d) { ui.weekOff = Math.min(0, ui.weekOff + +d.dir); render(); },
       day: function (d) { ui.day = +d.t; ui.sheet = 'day'; render(); },
       backfill: function (d) {
@@ -418,7 +470,7 @@
         state.active.entries.push(newEntry(name, 3, '', 120, false)); save(); render();
       },
       finish: finishWorkout,
-      discard: function () { state.active = null; ui.workoutOpen = false; releaseAwake(); save(); render(); toast('Training verworfen'); },
+      discard: function () { ui.setWin = null; state.active = null; ui.workoutOpen = false; releaseAwake(); save(); render(); toast('Training verworfen'); },
       'rest-add': function () { var a = state.active; a.restEnd += 15000; a.restTotal += 15; save(); tick(); },
       'rest-skip': function () { state.active.restEnd = 0; save(); tick(); },
       'close-sheet': function () { ui.sheet = null; ui.summary = null; ui.day = null; render(); },
@@ -465,6 +517,7 @@
 
     function onClick(e) {
       var t = e.target.closest('[data-act]');
+      if (e.target.classList && e.target.classList.contains('gt-setwin')) { actions['setwin-close'](); return; }
       var win = e.target.closest('.gt-win');
       if (win && !t && !win.classList.contains('is-skip')) { win.classList.add('is-skip'); return; }
       if (!t || !el.contains(t)) {
@@ -615,8 +668,30 @@
         '<button class="gt-btn gt-btn-danger" data-act="discard" data-confirm>Training verwerfen</button></div>' +
         '<div class="gt-rest js-rest" hidden><i class="gt-rest-fill js-rest-fill"></i><div class="gt-grow"><div class="gt-rest-label">Pause</div>' +
         '<div class="gt-rest-time js-rest-time">0:00</div></div><button class="gt-btn gt-btn-sm" data-act="rest-add">+15 s</button>' +
-        '<button class="gt-btn gt-btn-sm" data-act="rest-skip">Weiter</button></div></div>';
+        '<button class="gt-btn gt-btn-sm" data-act="rest-skip">Weiter</button></div>' + setWinHtml() + '</div>';
       return h;
+    }
+
+    function setWinHtml() {
+      var w = ui.setWin;
+      if (!w) return '';
+      var burst = '', words = w.quote.split(' ');
+      for (var i = 0; i < 10; i++) burst += '<i style="--a:' + (i * 36) + 'deg;--d:' + (54 + (i % 2) * 18) + 'px;--c:var(--gt-' + ['p25', 'p20', 'p15', 'p10', 'accent'][i % 5] + ')"></i>';
+      var title = w.pr ? 'Rekord!' : w.exDone ? 'Übung geschafft' : 'Satz ' + w.n + ' von ' + w.of;
+      var played = w.played; w.played = true;
+      return '<div class="gt-setwin' + (played ? ' is-skip' : '') + (w.pr ? ' is-pr' : '') + '" role="dialog" aria-modal="true" aria-label="' + esc(title) + '">' +
+        '<div class="gt-setwin-card">' +
+        '<div class="gt-setwin-mark"><div class="gt-win-burst" aria-hidden="true">' + burst + '</div>' +
+        '<svg viewBox="0 0 120 120" aria-hidden="true"><circle class="gt-win-ring" cx="60" cy="60" r="52"/><path class="gt-win-tick" d="M38 62l15 15 30-32"/></svg></div>' +
+        '<h2 class="gt-setwin-title">' + esc(title) + '</h2>' +
+        '<p class="gt-setwin-sub">' + esc(w.name) + ' · ' + (w.w ? fmt(w.w) + ' kg × ' : '') + fmt(w.r) + ' Wdh</p>' +
+        '<blockquote class="gt-win-quote gt-setwin-quote">' + words.map(function (x, k) {
+          return '<span style="animation-delay:' + (0.55 + k * 0.06).toFixed(2) + 's">' + esc(x) + '</span>';
+        }).join(' ') + '</blockquote>' +
+        (state.active && state.active.restEnd ? '<p class="gt-setwin-rest">Pause <b class="js-setwin-rest">' + clock((state.active.restEnd - Date.now()) / 1000) + '</b></p>' : '') +
+        '<button class="gt-btn gt-btn-accent gt-btn-big" data-act="setwin-close">Weiter</button>' +
+        '<button class="gt-switchrow" data-act="setmodal-toggle" role="switch" aria-checked="true"><span>Nach jedem Satz anzeigen</span><i class="gt-switch"></i></button>' +
+        '</div></div>';
     }
 
     function viewHistory() {
@@ -732,6 +807,9 @@
           '</span></span><span class="gt-icon-btn">' + ICON.right + '</span></button>';
       };
       h += '<button class="gt-btn" data-act="w-add">+ Training hinzufügen</button>';
+      h += '<section class="gt-section"><h2 class="gt-h2">Einstellungen</h2><div class="gt-list">' +
+        '<button class="gt-switchrow gt-switchrow-list" data-act="setmodal-toggle" role="switch" aria-checked="' + !!state.setModal + '"><span class="gt-grow"><span class="gt-item-title">Motivation nach jedem Satz</span><br>' +
+        '<span class="gt-item-sub">Animation und Spruch nach jedem abgehakten Satz</span></span><i class="gt-switch"></i></button></div></section>';
       h += '<section class="gt-section"><h2 class="gt-h2">Verwalten</h2><div class="gt-list">' +
         row('data-act="sheet" data-sheet="plan"', 'Plan aus Text einfügen', 'Ersetzt den aktuellen Plan') +
         row('data-act="sheet" data-sheet="data"', 'Backup', 'Daten kopieren oder zurückspielen') +
@@ -863,6 +941,7 @@
       rest.hidden = !a.restEnd;
       if (a.restEnd) {
         rest.querySelector('.js-rest-time').textContent = clock(left);
+        var sr = el.querySelector('.js-setwin-rest'); if (sr) sr.textContent = clock(left);
         rest.querySelector('.js-rest-fill').style.width = Math.max(0, Math.min(100, (1 - left / a.restTotal) * 100)) + '%';
       }
     }
